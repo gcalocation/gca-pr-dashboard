@@ -9,7 +9,7 @@ const state = {
 };
 
 const ROLE_LABEL = { admin: "관리자", operator: "채널 운영자", contributor: "부서 기여자", partner: "외부 협력", viewer: "열람자" };
-const CH_SHORT = { newsletter: "N", youtube: "Y", instagram: "I", facebook: "F", blog: "B", kakao: "K", x: "X" };
+const CH_SHORT = { homepage: "H", newsletter: "N", youtube: "Y", instagram: "I", facebook: "F", blog: "B", kakao: "K", x: "X" };
 const METRIC_LABEL = {
   open_rate: "오픈율(%)", click_rate: "클릭률(%)", subscribers: "구독자", sends: "발송 성공",
   views: "조회수", visitors: "순방문자", search_share: "검색 유입(%)", revisit_rate: "재방문율(%)",
@@ -168,129 +168,137 @@ views.overview = async () => {
   const last = (ch, m) => S(ch, m).at(-1);
   const prev = (ch, m) => S(ch, m).at(-2);
   const delta = (ch, m) => { const l = last(ch, m), p = prev(ch, m); return l && p && Number(p.value) ? ((l.value - p.value) / Math.abs(p.value)) * 100 : null; };
-  const deltaTag = (d) => d === null ? "" : `<span class="${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"} ${Math.abs(d) > 999 ? "999+" : Math.abs(d).toFixed(1)}%</span>`;
+  const deltaTag = (d) => d === null ? "" : `<span class="delta ${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : "−"}${Math.abs(d) > 999 ? "999" : Math.abs(d).toFixed(1)}%</span>`;
   const spark = (vals, col) => {
     if (vals.length < 2) return "";
-    const W = 160, H = 40, mx = Math.max(...vals), mn = Math.min(...vals), rg = mx - mn || 1;
-    const pts = vals.map((v, i) => `${(i * W) / (vals.length - 1)},${H - 4 - ((v - mn) / rg) * (H - 8)}`).join(" ");
-    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2"/></svg>`;
+    const W = 200, H = 44, mx = Math.max(...vals), mn = Math.min(...vals), rg = mx - mn || 1;
+    const P = vals.map((v, i) => [(i * W) / (vals.length - 1), H - 4 - ((v - mn) / rg) * (H - 10)]);
+    const line = P.map((p) => p.join(",")).join(" ");
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      <polygon points="0,${H} ${line} ${W},${H}" fill="${col}" opacity=".12"/><polyline points="${line}" fill="none" stroke="${col}" stroke-width="2"/>
+      <circle cx="${P.at(-1)[0]}" cy="${P.at(-1)[1]}" r="3.5" fill="${col}"/></svg>`;
   };
 
-  // 11월 합산 조회와 광고 비중
   const vCh = ["youtube", "instagram", "facebook", "blog"];
   const nov = vCh.map((c) => ({ c, v: Number(last(c, "views")?.value || 0), p: Number(last(c, "paid_share")?.value || 0) }));
   const total = nov.reduce((s, x) => s + x.v, 0);
-  const paid = nov.reduce((s, x) => s + (x.v * x.p) / 100, 0);
-  const paidPct = total ? (paid / total) * 100 : 0;
+  const paidPct = total ? (nov.reduce((s, x) => s + (x.v * x.p) / 100, 0) / total) * 100 : 0;
 
-  // 부가 데이터
   const [{ data: cts }, { data: cal }, { data: plans }] = await Promise.all([
     sb.from("contents").select("*"),
     sb.from("calendar_items").select("*").gte("date", new Date().toISOString().slice(0, 10)).order("date").limit(5),
     sb.from("plan_proposals").select("status,month"),
   ]);
   let inboxN = null, lateN = 0;
-  if (state.session && ["admin", "operator", "viewer"].includes(role())) {
+  if (["admin", "operator", "viewer"].includes(role())) {
     const { data: inbox } = await sb.from("inbox_items").select("received_at").eq("status", "미응답");
     inboxN = inbox?.length || 0; lateN = (inbox || []).filter((i) => Date.now() - new Date(i.received_at) > 48 * 36e5).length;
   }
   const by = {};
   (cts || []).filter((c) => c.source_id && !c.is_paid).forEach((c) => {
-    const o = (by[c.source_id] ||= { id: c.source_id, title: c.title, views: 0, eng: 0, chs: new Set() });
+    const o = (by[c.source_id] ||= { title: c.title, views: 0, eng: 0, chs: new Set() });
     o.views += c.views; o.eng += c.likes + c.comments + c.shares + c.saves; o.chs.add(c.channel_key);
   });
   const top = Object.values(by).sort((a, b) => b.views - a.views).slice(0, 5);
   const nextMonth = [...new Set((plans || []).map((p) => p.month))].sort().at(-1);
-  const pm = (plans || []).filter((p) => p.month === nextMonth);
-  const pmOk = pm.filter((p) => p.status === "approved").length;
+  const pm = (plans || []).filter((p) => p.month === nextMonth), pmOk = pm.filter((p) => p.status === "approved").length;
 
-  // 알림
   const alerts = [];
   const o4 = S("newsletter", "open_rate").slice(-4).map((r) => +r.value);
-  if (o4.length === 4 && o4[3] < o4[2] && o4[2] < o4[1]) alerts.push(["뉴스레터 오픈율 3개월 연속 하락", "#channels"]);
-  const ig = last("instagram", "follows_net"); if (ig && ig.value < 0) alerts.push([`인스타 ${monthLabel(ig.month)} 순팔로우 ${fmt(ig.value)}명`, "#channels"]);
-  const yt = last("youtube", "paid_share"); if (yt) alerts.push([`유튜브 유입의 ${fmt(yt.value, "%")}가 광고`, "#contents"]);
+  if (o4.length === 4 && o4[3] < o4[2] && o4[2] < o4[1]) alerts.push(["뉴스레터 오픈율이 3개월 연속 내려갔습니다", "#channels", "newsletter"]);
+  const ig = last("instagram", "follows_net"); if (ig && ig.value < 0) alerts.push([`인스타그램 팔로워가 ${monthLabel(ig.month)}에 ${Math.abs(ig.value)}명 줄었습니다`, "#channels", "instagram"]);
+  const yt = last("youtube", "paid_share"); if (yt) alerts.push([`유튜브 유입의 ${Math.round(yt.value)}%가 광고입니다`, "#contents", "youtube"]);
 
-  const kpiTile = (ch, m, label, unit, subM, subL, subU) => {
+  const chTile = (ch, m, label, subM, subL, area) => {
     const l = last(ch, m), s = last(ch, subM);
-    return `<a class="t c3 kpi-t" href="#channels" onclick="state.ch='${ch}'" style="--tc:${color(ch)}">
-      <div class="t-h"><span class="chip"><i style="background:${color(ch)}"></i>${esc(chName(ch))}</span>${l?.is_sample ? '<span class="pill sample">예시</span>' : ""}</div>
-      <div class="t-label">${esc(label)}</div>
-      <div class="big">${l ? fmt(l.value, unit) : "—"}</div>
-      <div class="t-foot"><span>${deltaTag(delta(ch, m))} <span class="muted">전월 대비</span></span><span class="muted">${esc(subL)} ${s ? fmt(s.value, subU) : "—"}</span></div>
+    return `<a class="tile ch-tile ${area}" href="#channels" onclick="state.ch='${ch}'" style="--tc:${color(ch)}">
+      <span class="ch-name"><i></i>${esc(chName(ch))}${l?.is_sample ? '<span class="pill sample">예시</span>' : ""}</span>
+      <span class="ch-label">${esc(label)}</span>
+      <span class="ch-big">${l ? fmt(l.value) : "—"}</span>
+      <span class="ch-foot">${ch === "youtube" ? `<span class="muted small">게시월 합산이라 증감 미표시</span>` : deltaTag(delta(ch, m))}<span class="muted">${esc(subL)} ${s ? fmt(s.value) : "—"}</span></span>
       ${spark(S(ch, m).filter((r) => !(ch === "blog" && r.month < "2026-02-01")).map((r) => +r.value), color(ch))}
     </a>`;
   };
-
+  const home = state.channels.find((c) => c.key === "homepage");
   const nlO = S("newsletter", "open_rate"), nlC = S("newsletter", "click_rate");
   const blog = S("blog", "views").filter((r) => r.month >= "2026-02-01");
   const dorm = state.channels.filter((c) => c.status === "dormant");
 
   return `
-  <div class="row between"><div><h1>통합 개요</h1><span class="muted">2026년 11월 기준 · 채널 7개</span></div></div>
+  <header class="page-h"><h1>통합 개요</h1><p class="muted">2026년 11월 기준, 운영 채널 6개와 휴면 채널 ${dorm.length}개</p></header>
   <section class="bento">
-    <div class="t c6 r2 hero">
-      <div class="t-label">11월 유튜브·인스타·페북·블로그 합산 조회</div>
-      <div class="hero-num">${fmt(total)}<small>회</small></div>
-      <div class="hero-bar" aria-label="광고 비중"><span style="width:${paidPct.toFixed(1)}%"></span></div>
-      <div class="hero-legend"><span><b>${paidPct.toFixed(0)}%</b> 광고·비팔로워 노출</span><span><b>${(100 - paidPct).toFixed(0)}%</b> 자연 도달</span></div>
-      <p class="hero-msg">조회는 광고가 만들고 있습니다. 다음 과제는 광고로 들어온 사람을 구독·팔로우로 붙잡는 것입니다.</p>
-      <div class="hero-chips">${nov.map((x) => `<span><i style="background:${color(x.c)}"></i>${esc(chName(x.c))} ${fmt(x.v)}</span>`).join("")}</div>
-    </div>
-
-    <div class="t c6 r2">
-      <div class="t-h"><span class="chip"><i style="background:${color("newsletter")}"></i>뉴스레터</span><a href="#channels" onclick="state.ch='newsletter'">자세히</a></div>
-      <div class="row" style="gap:28px">
-        <div><div class="t-label">오픈율 (11월)</div><div class="big">${fmt(last("newsletter", "open_rate")?.value, "%")}</div></div>
-        <div><div class="t-label">클릭률</div><div class="big">${fmt(last("newsletter", "click_rate")?.value, "%")}</div></div>
-        <div><div class="t-label">구독자</div><div class="big">${Number(last("newsletter", "subscribers")?.value || 0).toLocaleString("ko-KR")}</div></div>
+    <div class="tile hero b-hero">
+      <p class="hero-line">11월에 <b class="fig">${fmt(total)}</b>번 보였고,<br>그중 <b class="fig">${paidPct.toFixed(0)}%</b>는 광고였습니다.</p>
+      <div class="signal" role="img" aria-label="채널별 조회 비중과 광고 비중">
+        ${nov.map((x) => `<span class="seg" style="--w:${Math.max((x.v / total) * 100, 0.8)}%;--tc:${color(x.c)}"><span class="paid" style="width:${x.p}%"></span></span>`).join("")}
       </div>
-      ${lineChart({ labels: nlO.map((r) => monthLabel(r.month)), series: [{ values: nlO.map((r) => +r.value), color: "var(--accent)" }, { values: nlC.map((r) => +r.value), color: "var(--paid)", axis: "r", dash: true }], lmax: 20, rmax: 2, lunit: "%", runit: "%" })}
-      <div class="legend"><span><i style="background:var(--accent)"></i>오픈율</span><span><i style="background:var(--paid)"></i>클릭률 (오른쪽)</span><span>11월은 26일까지</span></div>
+      <ul class="signal-key">
+        ${nov.map((x) => `<li style="--tc:${color(x.c)}"><i></i><span>${esc(chName(x.c))}</span><b class="fig">${fmt(x.v)}</b><small>${x.p ? `광고 ${Math.round(x.p)}%` : "자연 도달"}</small></li>`).join("")}
+      </ul>
+      <p class="hero-note"><span class="hatch-swatch"></span> 빗금은 광고·비팔로워 노출입니다. 다음 과제는 광고로 들어온 사람을 구독과 팔로우로 붙잡는 것입니다.</p>
     </div>
 
-    ${kpiTile("youtube", "views", "게시월 기준 조회수", "", "subscribers", "구독자", "")}
-    ${kpiTile("instagram", "views", "조회수", "", "follows_net", "순팔로우", "")}
-    ${kpiTile("facebook", "views", "조회수", "", "interactions", "상호작용", "")}
-    ${kpiTile("blog", "views", "조회수", "", "visitors", "순방문자", "")}
-
-    <a class="t c3 r2 inbox-t ${inboxN ? "hot" : ""}" href="#inbox">
-      <div class="t-label">소통함 미응답</div>
-      <div class="hero-num">${inboxN === null ? "—" : inboxN}<small>${inboxN === null ? "" : "건"}</small></div>
-      <div class="muted">${inboxN === null ? "로그인하면 표시됩니다" : lateN ? `${lateN}건은 48시간 초과` : "48시간 초과 없음"}</div>
-      <div class="t-foot"><span>목표 응답률 90%</span><span>열기 →</span></div>
+    <a class="tile b-inbox ${inboxN ? "hot" : ""}" href="#inbox">
+      <span class="ch-label">소통함에서 답을 기다리는 글</span>
+      <span class="inbox-num fig">${inboxN ?? "—"}<small>${inboxN === null ? "" : "건"}</small></span>
+      <span class="muted">${inboxN === null ? "열람 권한이 필요합니다" : lateN ? `${lateN}건은 48시간이 지났습니다` : "48시간을 넘긴 글은 없습니다"}</span>
     </a>
 
-    <div class="t c5 r2">
-      <div class="t-h"><b>원천 콘텐츠 Top 5</b><a href="#contents">전체</a></div>
-      <ol class="rank">${top.map((o) => `<li><div class="rank-t">${esc(o.title)}</div>
-        <div class="rank-m">${[...o.chs].map((c) => `<i style="background:${color(c)}" title="${esc(chName(c))}"></i>`).join("")}<span class="num">${fmt(o.views)}</span><span class="muted">반응 ${fmt(o.eng)}</span></div></li>`).join("")}</ol>
-    </div>
-
-    <div class="t c4 r2">
-      <div class="t-h"><b>다가오는 일정</b><a href="#calendar">캘린더</a></div>
-      <ul class="upcoming">${(cal || []).map((i) => `<li><span class="date num">${Number(i.date.slice(5, 7))}.${Number(i.date.slice(8))}</span><i style="background:${color(i.channel_key)}"></i><span class="u-t">${esc(i.title)}</span><span class="pill s-${i.status}">${i.status}</span></li>`).join("") || `<li class="muted">예정된 일정이 없습니다</li>`}</ul>
-    </div>
-
-    <a class="t c3 plan-t" href="#plans">
-      <div class="t-label">${nextMonth ? `${nextMonth.slice(0, 4)}년 ${monthLabel(nextMonth)}` : ""} 홍보계획</div>
-      <div class="big">${pmOk}<small> / ${pm.length} 승인</small></div>
-      <div class="meter"><span style="width:${pm.length ? (pmOk / pm.length) * 100 : 0}%"></span></div>
+    <a class="tile b-plan" href="#plans">
+      <span class="ch-label">${nextMonth ? `${nextMonth.slice(0, 4)}년 ${monthLabel(nextMonth)}` : ""} 홍보계획</span>
+      <span class="plan-num"><b class="fig">${pmOk}</b><span>/ ${pm.length}개 채널 승인</span></span>
+      <span class="ticks">${pm.map((p) => `<i class="${p.status === "approved" ? "on" : ""}"></i>`).join("")}</span>
     </a>
 
-    <div class="t c3 alert-t">
-      <div class="t-label">주의</div>
-      ${alerts.map(([t, h]) => `<a href="${h}" class="al">${esc(t)}</a>`).join("")}
+    <div class="tile ch-tile pending b-home" style="--tc:${color("homepage")}">
+      <span class="ch-name"><i></i>홈페이지</span>
+      <span class="ch-label">모든 채널이 도착하는 허브</span>
+      <span class="ch-big muted">연결 전</span>
+      <span class="small muted">GA4를 연결하면 채널별 유입과 지원 페이지 이동이 여기에 나옵니다.</span>
+      ${home ? `<a class="small" href="${esc(home.public_url)}" target="_blank" rel="noopener">gcon.or.kr 열기</a>` : ""}
+    </div>
+    ${chTile("youtube", "views", "게시월 기준 조회수", "subscribers", "구독자", "b-yt")}
+    ${chTile("instagram", "views", "조회수", "follows_net", "순팔로우", "b-ig")}
+    ${chTile("facebook", "views", "조회수", "interactions", "상호작용", "b-fb")}
+
+    <div class="tile b-news" style="--tc:${color("newsletter")}">
+      <div class="tile-h"><span class="ch-name"><i></i>뉴스레터</span><a href="#channels" onclick="state.ch='newsletter'">채널 상세</a></div>
+      <div class="trio">
+        <div><span class="ch-label">오픈율</span><b class="fig">${fmt(last("newsletter", "open_rate")?.value, "%")}</b></div>
+        <div><span class="ch-label">클릭률</span><b class="fig">${fmt(last("newsletter", "click_rate")?.value, "%")}</b></div>
+        <div><span class="ch-label">구독자</span><b class="fig">${Number(last("newsletter", "subscribers")?.value || 0).toLocaleString("ko-KR")}</b></div>
+      </div>
+      ${lineChart({ labels: nlO.map((r) => monthLabel(r.month)), series: [{ values: nlO.map((r) => +r.value), color: color("newsletter") }, { values: nlC.map((r) => +r.value), color: "var(--signal)", axis: "r", dash: true }], lmax: 20, rmax: 2, lunit: "%", runit: "%" })}
+      <div class="legend"><span><i style="background:${color("newsletter")}"></i>오픈율</span><span><i style="background:var(--signal)"></i>클릭률(오른쪽 축)</span><span>11월은 26일까지 집계</span></div>
     </div>
 
-    <div class="t c3">
-      <div class="t-h"><span class="chip"><i style="background:${color("blog")}"></i>블로그 월 조회</span><span class="muted" style="font-size:.72rem">1월 급증 제외</span></div>
+    <div class="tile b-blog" style="--tc:${color("blog")}">
+      <div class="tile-h"><span class="ch-name"><i></i>네이버 블로그</span><span class="small muted">월 조회수</span></div>
+      <span class="ch-big">${fmt(last("blog", "views")?.value)}</span>
+      <span class="ch-foot">${deltaTag(delta("blog", "views"))}<span class="muted">검색 유입 ${fmt(last("blog", "search_share")?.value, "%")}</span></span>
       ${barChart({ labels: blog.map((r) => monthLabel(r.month)), values: blog.map((r) => +r.value), colorV: color("blog"), max: 1500 })}
+      <span class="small muted">1월 비정상 급증(15,849회)은 뺐습니다</span>
     </div>
 
-    <div class="t c3 dorm-t">
-      <div class="t-label">휴면 채널</div>
-      ${dorm.map((c) => `<div class="dorm"><span class="chip"><i style="background:${color(c.key)}"></i>${esc(c.name)}</span><span class="muted">${esc(c.role_desc)}</span></div>`).join("")}
+    <div class="tile b-alert">
+      <span class="ch-label">살펴볼 것</span>
+      ${alerts.map(([t, h, c]) => `<a href="${h}" class="al" style="--tc:${color(c)}">${esc(t)}</a>`).join("")}
+    </div>
+
+    <div class="tile b-dorm">
+      <span class="ch-label">휴면 채널</span>
+      ${dorm.map((c) => `<div class="dorm" style="--tc:${color(c.key)}"><span class="ch-name"><i></i>${esc(c.name)}</span><span class="small muted">${esc(c.role_desc)}</span></div>`).join("")}
+    </div>
+
+    <div class="tile b-top">
+      <div class="tile-h"><b>여러 채널에서 함께 읽힌 콘텐츠</b><a href="#contents">콘텐츠 성과</a></div>
+      <ol class="rank">${top.map((o) => `<li><span class="rank-t">${esc(o.title)}</span>
+        <span class="rank-m">${[...o.chs].map((c) => `<i style="background:${color(c)}" title="${esc(chName(c))}"></i>`).join("")}<b class="fig">${fmt(o.views)}</b><span class="muted">반응 ${fmt(o.eng)}</span></span></li>`).join("")}</ol>
+    </div>
+
+    <div class="tile b-cal">
+      <div class="tile-h"><b>다가오는 일정</b><a href="#calendar">캘린더</a></div>
+      <ul class="upcoming">${(cal || []).map((i) => `<li style="--tc:${color(i.channel_key)}"><span class="date fig">${Number(i.date.slice(5, 7))}.${Number(i.date.slice(8))}</span><i></i><span class="u-t">${esc(i.title)}</span><span class="pill s-${i.status}">${i.status}</span></li>`).join("") || `<li class="muted">예정된 일정이 없습니다</li>`}</ul>
     </div>
   </section>`;
 };
@@ -312,8 +320,8 @@ views.channels = async () => {
     <div class="grid g2">
       <div class="card"><div class="row"><span class="dot" style="background:${color(c.key)}"></span><h2>${esc(c.name)}</h2><span class="pill">${c.status === "active" ? "운영 중" : "휴면"}</span></div>
         <div><b>역할</b> ${esc(c.role_desc)}</div><div><b>수집 방식</b> ${esc(c.collect_method)}</div>
-        <div class="row"><a href="${esc(c.public_url)}" target="_blank" rel="noopener">공개 페이지 ↗</a>${c.public_url2 ? `<a href="${esc(c.public_url2)}" target="_blank" rel="noopener">${esc(c.public_label2)} ↗</a>` : ""}
-        ${canSeeAdminLinks(c.key) ? `<a href="${esc(c.admin_url)}" target="_blank" rel="noopener">관리자 페이지 ↗</a>` : `<span class="muted">관리자 링크는 담당 운영자에게만 표시</span>`}</div></div>
+        <div class="row"><a href="${esc(c.public_url)}" target="_blank" rel="noopener">공개 페이지</a>${c.public_url2 ? `<a href="${esc(c.public_url2)}" target="_blank" rel="noopener">${esc(c.public_label2)}</a>` : ""}
+        ${canSeeAdminLinks(c.key) ? `<a href="${esc(c.admin_url)}" target="_blank" rel="noopener">관리자 페이지</a>` : `<span class="muted">관리자 링크는 담당 운영자에게만 표시</span>`}</div></div>
       <div class="card"><h3>${esc(METRIC_LABEL[main] || main)} 추이</h3>${chart}${c.key === "blog" ? '<div class="legend"><span>1월은 비정상 급증으로 축에서 제외</span></div>' : ""}</div>
     </div>
     ${months.length ? `<div class="tbl"><table><thead><tr><th>지표</th>${months.map((m) => `<th class="r">${monthLabel(m)}</th>`).join("")}</tr></thead><tbody>
@@ -479,7 +487,7 @@ views.inbox = async () => {
       <td class="num">${ago(i.received_at)}${late ? ' <span class="pill s-미응답">48h 초과</span>' : ""}</td>
       <td>${ok ? `<select onchange="setInbox(${i.id},{status:this.value})">${["미응답", "처리중", "응답완료"].map((s) => `<option ${s === i.status ? "selected" : ""}>${s}</option>`).join("")}</select>` : `<span class="pill s-${i.status}">${i.status}</span>`}</td>
       <td>${canEdit(i.channel_key) ? `<select onchange="setInbox(${i.id},{assignee:this.value||null})"><option value="">미지정</option>${state.profiles.filter((p) => ["admin", "operator"].includes(p.role)).map((p) => `<option value="${p.id}" ${p.id === i.assignee ? "selected" : ""}>${esc(p.display_name)}</option>`).join("")}</select>` : esc(nameOf(i.assignee))}</td>
-      <td>${canSeeAdminLinks(i.channel_key) && c ? `<a href="${esc(c.admin_url)}" target="_blank" rel="noopener">답글 쓰기 ↗</a>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="8" class="muted">해당 상태의 항목이 없습니다.</td></tr>`}
+      <td>${canSeeAdminLinks(i.channel_key) && c ? `<a href="${esc(c.admin_url)}" target="_blank" rel="noopener">답글 쓰기</a>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="8" class="muted">해당 상태의 항목이 없습니다.</td></tr>`}
     </tbody></table></div>`;
 };
 window.setInbox = async (id, patch) => {
@@ -494,8 +502,8 @@ views.links = async () => `
   <p class="muted">비밀번호는 저장하지 않습니다. 관리자 페이지는 각자 플랫폼에 초대된 본인 계정으로 로그인합니다. 관리자 링크는 해당 채널 담당 운영자와 관리자에게만 보입니다.</p>
   <div class="tbl"><table><thead><tr><th>채널</th><th>상태</th><th>역할</th><th>공개 페이지</th><th>관리자 페이지</th><th>수집 방식</th><th>접근 계정</th></tr></thead><tbody>
   ${state.channels.map((c) => `<tr><td><span class="dot" style="background:${color(c.key)}"></span> <b>${esc(c.name)}</b></td><td><span class="pill">${c.status === "active" ? "운영 중" : "휴면"}</span></td><td>${esc(c.role_desc)}</td>
-    <td><a href="${esc(c.public_url)}" target="_blank" rel="noopener">열기 ↗</a>${c.public_url2 ? `<br><a href="${esc(c.public_url2)}" target="_blank" rel="noopener">${esc(c.public_label2)} ↗</a>` : ""}</td>
-    <td>${canSeeAdminLinks(c.key) ? `<a href="${esc(c.admin_url)}" target="_blank" rel="noopener">관리자 ↗</a>` : `<span class="muted">권한 필요</span>`}</td><td>${esc(c.collect_method)}</td><td>${esc(c.admin_note)}</td></tr>`).join("")}
+    <td><a href="${esc(c.public_url)}" target="_blank" rel="noopener">열기</a>${c.public_url2 ? `<br><a href="${esc(c.public_url2)}" target="_blank" rel="noopener">${esc(c.public_label2)}</a>` : ""}</td>
+    <td>${canSeeAdminLinks(c.key) ? `<a href="${esc(c.admin_url)}" target="_blank" rel="noopener">관리자</a>` : `<span class="muted">권한 필요</span>`}</td><td>${esc(c.collect_method)}</td><td>${esc(c.admin_note)}</td></tr>`).join("")}
   </tbody></table></div>`;
 
 views.admin = async () => {
@@ -543,15 +551,15 @@ async function render() {
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.v === key));
   renderTop();
   if (!state.session) {
-    $("#view").innerHTML = `<section class="bento">
-      <div class="t c8 r2 hero">
-        <div class="t-label">경기콘텐츠진흥원 홍보파트</div>
-        <div class="hero-num" style="font-size:2.4rem">홍보채널 통합 대시보드</div>
-        <p class="hero-msg">뉴스레터·유튜브·인스타그램·페이스북·블로그 성과와 홍보계획, 콘텐츠 캘린더, 소통함을 한곳에서 봅니다. 운영자 계정으로 로그인하세요.</p>
-        <div class="row"><button class="primary" style="background:var(--hero-accent);color:#fff" onclick="openLogin()">로그인</button></div>
+    $("#view").innerHTML = `<section class="landing">
+      <div class="tile hero">
+        <p class="hero-line">경기콘텐츠진흥원의 모든 홍보채널을 한 화면에서 봅니다.</p>
+        <div class="signal" aria-hidden="true">${["homepage", "newsletter", "youtube", "instagram", "facebook", "blog"].map((c, i) => `<span class="seg" style="--w:${[10, 14, 26, 20, 18, 12][i]}%;--tc:${color(c)}"></span>`).join("")}</div>
+        <p class="hero-note">홈페이지, 뉴스레터, 유튜브, 인스타그램, 페이스북, 블로그의 성과와 홍보계획, 콘텐츠 캘린더, 소통함을 함께 관리합니다.</p>
+        <div><button class="primary" style="background:#fff;color:var(--cobalt)" onclick="openLogin()">운영자 로그인</button></div>
       </div>
-      <div class="t c4 r2 dorm-t"><div class="t-label">처음 쓰시나요?</div>
-        <p style="margin:0">로그인 창에서 <b>처음이면 가입</b>을 누르고 확인 메일의 링크를 누르세요. 가입하면 열람자로 시작하고, 관리자가 역할을 정해 줍니다.</p></div>
+      <div class="tile landing-side"><h3>처음 쓰시나요?</h3>
+        <p style="margin:0">로그인 창에서 <b>처음이면 가입</b>을 누르고, 확인 메일의 링크를 누른 뒤 로그인하세요. 가입하면 열람자로 시작하고 관리자가 역할을 정해 줍니다.</p></div>
     </section>`;
     return;
   }
