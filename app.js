@@ -137,12 +137,29 @@ window.openLogin = () => {
     <label>비밀번호<input id="lgPw" type="password" autocomplete="current-password" minlength="6" required></label>
     <label>이름 (처음 가입할 때만)<input id="lgName" placeholder="예: 홍보파트 김○○"></label>
     <p class="muted" style="font-size:.78rem;margin:0">처음 가입한 사람이 관리자가 되고, 이후 가입자는 열람자로 시작합니다. 관리자가 역할을 바꿔 줍니다.</p>
-    <div class="row between"><button type="button" onclick="doSignup()">처음이면 가입</button>
+    <div class="row between"><div class="row" style="gap:6px"><button type="button" onclick="doSignup()">처음이면 가입</button><button type="button" class="ghost" onclick="doReset()">비밀번호 재설정</button></div>
     <div class="row"><button value="cancel">닫기</button><button type="button" class="primary" onclick="doLogin()">로그인</button></div></div>`);
+};
+window.doReset = async () => {
+  const email = $("#lgEmail").value.trim();
+  if (!email) return toast("이메일을 먼저 입력하세요");
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  if (error) return toast(`메일을 보내지 못했습니다: ${error.message}`);
+  $("#modal").close(); toast("비밀번호 재설정 메일을 보냈습니다. 메일의 링크를 누르세요");
+};
+window.openNewPassword = () => openModal(`<h2>새 비밀번호 설정</h2>
+  <label>새 비밀번호 (6자 이상)<input id="npPw" type="password" autocomplete="new-password" minlength="6"></label>
+  <div class="row" style="justify-content:flex-end"><button type="button" class="primary" onclick="saveNewPassword()">비밀번호 저장</button></div>`);
+window.saveNewPassword = async () => {
+  const password = $("#npPw").value;
+  if (password.length < 6) return toast("6자 이상 입력하세요");
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) return toast(`저장하지 못했습니다: ${error.message}`);
+  $("#modal").close(); toast("비밀번호를 바꿨습니다");
 };
 window.doLogin = async () => {
   const { error } = await sb.auth.signInWithPassword({ email: $("#lgEmail").value.trim(), password: $("#lgPw").value });
-  if (error) return toast(`로그인 실패: ${error.message}`);
+  if (error) return toast(error.message.includes("Invalid login") ? "이메일 또는 비밀번호가 맞지 않습니다. 기억나지 않으면 비밀번호 재설정을 누르세요" : error.message.includes("not confirmed") ? "이메일 확인이 아직 안 됐습니다. 확인 메일의 링크를 누르세요" : `로그인 실패: ${error.message}`);
   $("#modal").close(); toast("로그인했습니다");
 };
 window.doSignup = async () => {
@@ -601,7 +618,8 @@ function setupPresence() {
     catch (e) { $("#view").innerHTML = `<div class="card"><h3>서버에 연결하지 못했습니다</h3><p class="muted">${esc(e.message)}</p></div>`; return false; }
   };
   if (!(await loadAll())) return;
-  sb.auth.onAuthStateChange(async (_e, session) => {
+  sb.auth.onAuthStateChange(async (event, session) => {
+    if (event === "PASSWORD_RECOVERY") setTimeout(() => window.openNewPassword(), 300);
     if ((session?.user?.id || null) === (state.session?.user?.id || null)) { state.session = session; return; }
     state.session = session; await loadAll(); setupPresence(); refreshBadge(); render();
   });
