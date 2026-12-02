@@ -1,4 +1,5 @@
 /* GCA 홍보채널 통합 대시보드 (시제품) */
+const IS_RECOVERY = /type=recovery/.test(location.hash);
 const { createClient } = window.supabase;
 const sb = createClient(window.GCA_CONFIG.SUPABASE_URL, window.GCA_CONFIG.SUPABASE_KEY);
 
@@ -619,10 +620,11 @@ function setupPresence() {
   };
   if (!(await loadAll())) return;
   sb.auth.onAuthStateChange(async (event, session) => {
-    if (event === "PASSWORD_RECOVERY") setTimeout(() => window.openNewPassword(), 300);
+    if (event === "PASSWORD_RECOVERY" && !$("#modal").open) setTimeout(() => { if (!$("#modal").open) window.openNewPassword(); }, 300);
     if ((session?.user?.id || null) === (state.session?.user?.id || null)) { state.session = session; return; }
     state.session = session; await loadAll(); setupPresence(); refreshBadge(); render();
   });
   window.addEventListener("hashchange", render);
   setupRealtime(); setupPresence(); refreshBadge(); render();
+  if (IS_RECOVERY && state.session) { history.replaceState(null, "", location.pathname + "#overview"); window.openNewPassword(); }
 })();
