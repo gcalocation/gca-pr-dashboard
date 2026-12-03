@@ -576,7 +576,7 @@ async function render() {
         <p class="hero-line">경기콘텐츠진흥원의 모든 홍보채널을 한 화면에서 봅니다.</p>
         <div class="signal" aria-hidden="true">${["homepage", "newsletter", "youtube", "instagram", "facebook", "blog"].map((c, i) => `<span class="seg" style="--w:${[10, 14, 26, 20, 18, 12][i]}%;--tc:${color(c)}"></span>`).join("")}</div>
         <p class="hero-note">홈페이지, 뉴스레터, 유튜브, 인스타그램, 페이스북, 블로그의 성과와 홍보계획, 콘텐츠 캘린더, 소통함을 함께 관리합니다.</p>
-        <div><button class="primary" style="background:#fff;color:var(--cobalt)" onclick="openLogin()">운영자 로그인</button></div>
+        <div><button class="primary" style="background:#fff;color:var(--main);border-color:#fff" onclick="openLogin()">운영자 로그인</button></div>
       </div>
       <div class="tile landing-side"><h3>처음 쓰시나요?</h3>
         <p style="margin:0">로그인 창에서 <b>처음이면 가입</b>을 누르고, 확인 메일의 링크를 누른 뒤 로그인하세요. 가입하면 열람자로 시작하고 관리자가 역할을 정해 줍니다.</p></div>
