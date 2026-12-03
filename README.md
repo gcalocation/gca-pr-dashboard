@@ -30,3 +30,9 @@ python -m http.server 5173 --bind 127.0.0.1 --directory dashboard
 2. 유튜브·Meta·스티비 API 연결 (Supabase Edge Function + 매일 예약 실행)
 3. 기관 메일 로그인(SSO) 연결, 무료 호스팅(Cloudflare Pages 등)에 배포
 4. 보안성 검토
+
+## 데이터 업로드
+- 메뉴 `데이터 업로드`에서 채널 통계 파일(CSV, XLSX)을 올리거나 값을 직접 입력합니다. 채널 운영자·관리자만 쓸 수 있습니다.
+- 스티비 `기간별 통계` CSV는 자동으로 읽습니다. 다른 파일은 날짜 열과 지표 열을 골라 월별로 합칩니다(비율은 평균, 구독자·친구·팔로워는 그달 마지막 값, 나머지는 합계).
+- 같은 달·같은 지표는 덮어쓰고, 모든 업로드는 `data_uploads` 테이블과 변경 이력에 남습니다.
+- 스티비 API: 이메일 통계(`GET /v2/emails/stats`, `GET /v2/emails`)는 프로·엔터프라이즈 요금제만 가능하고, 스탠다드는 구독자 수(`GET /v2/lists/{id}/subscribers/count`)만 가능합니다. 인증 헤더는 `AccessToken`이며 키는 워크스페이스 전체 권한이라 Edge Function에만 보관합니다.

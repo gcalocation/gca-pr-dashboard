@@ -531,7 +531,7 @@ views.admin = async () => {
   const isAdmin = role() === "admin";
   let audit = [];
   if (["admin", "operator", "viewer"].includes(role())) { const { data } = await sb.from("audit_log").select("*").order("at", { ascending: false }).limit(60); audit = data || []; }
-  const TBL = { plan_proposals: "홍보계획", calendar_items: "캘린더", inbox_items: "소통함", requests: "홍보 요청", profiles: "운영자" };
+  const TBL = { plan_proposals: "홍보계획", calendar_items: "캘린더", inbox_items: "소통함", requests: "홍보 요청", profiles: "운영자", data_uploads: "데이터 업로드" };
   const ACT = { INSERT: "추가", UPDATE: "수정", DELETE: "삭제" };
   return `<h1>운영자·이력</h1>
     <div class="card"><h3>역할별 권한</h3><div class="tbl"><table><thead><tr><th>역할</th><th>지표</th><th>계획 작성·승인</th><th>캘린더</th><th>소통함</th><th>관리자 링크</th><th>운영자 관리</th></tr></thead><tbody>

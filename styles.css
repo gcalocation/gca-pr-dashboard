@@ -224,3 +224,6 @@ dialog label{display:flex;flex-direction:column;gap:5px;font-size:.82rem;color:v
 
 .skip{position:absolute;left:-999px;top:8px;background:var(--main);color:var(--main-ink);padding:8px 12px;border-radius:var(--r-s);z-index:50}
 .skip:focus{left:8px}
+
+.card label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--muted)}
+.card input[type=file]{font-size:.85rem}
