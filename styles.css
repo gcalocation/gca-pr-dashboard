@@ -82,11 +82,13 @@ a.tile:hover{border-color:color-mix(in srgb,var(--tc,var(--cobalt)) 45%,transpar
 .ch-foot{display:flex;justify-content:space-between;gap:8px;font-size:.8rem;flex-wrap:wrap}
 .delta{font:700 .82rem var(--f-fig)}
 .up{color:var(--good)} .down{color:var(--bad)}
+.src-line{font-size:.72rem;color:var(--muted);line-height:1.4}
 .spark{width:calc(100% + 44px);height:44px;margin:auto -22px -20px}
 .ch-tile.pending{background:transparent;border:1.5px dashed color-mix(in srgb,var(--tc) 55%,var(--line))}
 
 .hero{background:var(--cobalt);color:var(--cobalt-ink);border-radius:var(--r-hero);padding:30px 32px;gap:18px;justify-content:space-between}
 .hero-line{margin:0;font-weight:800;font-size:clamp(1.6rem,2.7vw,2.55rem);line-height:1.28;letter-spacing:-.035em;max-width:22ch}
+.hero-line-long{max-width:none;font-size:clamp(1.4rem,2.2vw,2.1rem)}
 .hero-line .fig{font-weight:700;font-size:1.18em;letter-spacing:-.04em}
 .signal{display:flex;gap:3px;height:52px;border-radius:14px;overflow:hidden;background:rgba(255,255,255,.12)}
 .seg{flex:0 0 var(--w);background:var(--tc);position:relative;min-width:8px}

@@ -185,7 +185,7 @@ views.overview = async () => {
   const S = (ch, m) => series(rows, ch, m);
   const last = (ch, m) => S(ch, m).at(-1);
   const prev = (ch, m) => S(ch, m).at(-2);
-  const delta = (ch, m) => { const l = last(ch, m), p = prev(ch, m); return l && p && Number(p.value) ? ((l.value - p.value) / Math.abs(p.value)) * 100 : null; };
+  const delta = (ch, m) => { const l = last(ch, m), p = prev(ch, m); return l && p && !l.is_sample && !p.is_sample && Number(p.value) ? ((l.value - p.value) / Math.abs(p.value)) * 100 : null; };
   const deltaTag = (d) => d === null ? "" : `<span class="delta ${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : "−"}${Math.abs(d) > 999 ? "999" : Math.abs(d).toFixed(1)}%</span>`;
   const spark = (vals, col) => {
     if (vals.length < 2) return "";
@@ -197,7 +197,7 @@ views.overview = async () => {
       <circle cx="${P.at(-1)[0]}" cy="${P.at(-1)[1]}" r="3.5" fill="${col}"/></svg>`;
   };
 
-  const vCh = ["youtube", "instagram", "facebook", "blog"];
+  const vCh = ["instagram", "facebook", "blog"]; // 같은 기준(월 조회수)인 채널만 합산. 유튜브는 게시월 기준이라 제외
   const nov = vCh.map((c) => ({ c, v: Number(last(c, "views")?.value || 0), p: Number(last(c, "paid_share")?.value || 0) }));
   const total = nov.reduce((s, x) => s + x.v, 0);
   const paidPct = total ? (nov.reduce((s, x) => s + (x.v * x.p) / 100, 0) / total) * 100 : 0;
@@ -225,7 +225,7 @@ views.overview = async () => {
   const o4 = S("newsletter", "open_rate").slice(-4).map((r) => +r.value);
   if (o4.length === 4 && o4[3] < o4[2] && o4[2] < o4[1]) alerts.push(["뉴스레터 오픈율이 3개월 연속 내려갔습니다", "#channels", "newsletter"]);
   const ig = last("instagram", "follows_net"); if (ig && ig.value < 0) alerts.push([`인스타그램 팔로워가 ${monthLabel(ig.month)}에 ${Math.abs(ig.value)}명 줄었습니다`, "#channels", "instagram"]);
-  const yt = last("youtube", "paid_share"); if (yt) alerts.push([`유튜브 유입의 ${Math.round(yt.value)}%가 광고입니다`, "#contents", "youtube"]);
+  const yt = last("youtube", "paid_share"); if (yt) alerts.push([`유튜브 최근 28일 유입의 ${Math.round(yt.value)}%가 광고입니다`, "#contents", "youtube"]);
 
   const chTile = (ch, m, label, subM, subL, area) => {
     const l = last(ch, m), s = last(ch, subM);
@@ -234,7 +234,8 @@ views.overview = async () => {
       <span class="ch-label">${esc(label)}</span>
       <span class="ch-big">${l ? fmt(l.value) : "—"}</span>
       <span class="ch-foot">${ch === "youtube" ? `<span class="muted small">게시월 합산이라 증감 미표시</span>` : deltaTag(delta(ch, m))}<span class="muted">${esc(subL)} ${s ? fmt(s.value) : "—"}</span></span>
-      ${spark(S(ch, m).filter((r) => !(ch === "blog" && r.month < "2026-02-01")).map((r) => +r.value), color(ch))}
+      <span class="src-line">${l ? `출처 ${esc(l.source || "")}, ${monthLabel(l.month)}` : ""}${delta(ch, m) === null && ch !== "youtube" && l ? " · 전월 실측 없어 증감 미표시" : ""}</span>
+      ${spark(S(ch, m).filter((r) => !r.is_sample && !(ch === "blog" && r.month < "2026-02-01")).map((r) => +r.value), color(ch))}
     </a>`;
   };
   const home = state.channels.find((c) => c.key === "homepage");
@@ -246,14 +247,14 @@ views.overview = async () => {
   <header class="page-h"><h1>통합 개요</h1><p class="muted">2026년 11월 기준, 운영 채널 6개와 휴면 채널 ${dorm.length}개</p></header>
   <section class="bento">
     <div class="tile hero b-hero">
-      <p class="hero-line">11월에 <b class="fig">${fmt(total)}</b>번 보였고,<br>그중 <b class="fig">${paidPct.toFixed(0)}%</b>는 광고였습니다.</p>
+      <p class="hero-line hero-line-long">11월 인스타·페북·블로그에서 <b class="fig">${fmt(total)}</b>번 보였고,<br>그중 <b class="fig">${paidPct.toFixed(0)}%</b>는 광고·비팔로워였습니다.</p>
       <div class="signal" role="img" aria-label="채널별 조회 비중과 광고 비중">
         ${nov.map((x) => `<span class="seg" style="--w:${Math.max((x.v / total) * 100, 0.8)}%;--tc:${color(x.c)}"><span class="paid" style="width:${x.p}%"></span></span>`).join("")}
       </div>
-      <ul class="signal-key">
-        ${nov.map((x) => `<li style="--tc:${color(x.c)}"><i></i><span>${esc(chName(x.c))}</span><b class="fig">${fmt(x.v)}</b><small>${x.p ? `광고 ${Math.round(x.p)}%` : "자연 도달"}</small></li>`).join("")}
+      <ul class="signal-key" style="grid-template-columns:repeat(${nov.length},minmax(0,1fr))">
+        ${nov.map((x) => `<li style="--tc:${color(x.c)}"><i></i><span>${esc(chName(x.c))}</span><b class="fig">${fmt(x.v)}</b><small>${x.p ? `비팔로워 ${Math.round(x.p)}%` : "비팔로워 비중 미집계"}</small></li>`).join("")}
       </ul>
-      <p class="hero-note"><span class="hatch-swatch"></span> 빗금은 광고·비팔로워 노출입니다. 다음 과제는 광고로 들어온 사람을 구독과 팔로우로 붙잡는 것입니다.</p>
+      <p class="hero-note"><span class="hatch-swatch"></span> 빗금은 광고·비팔로워 노출입니다. 출처는 Meta 비즈니스 스위트와 블로그 관리자 통계(11월)입니다. 유튜브는 조회수 집계 기준(게시월)이 달라 합산에서 뺐습니다.</p>
     </div>
 
     <a class="tile b-inbox ${inboxN ? "hot" : ""}" href="#inbox">
@@ -287,13 +288,14 @@ views.overview = async () => {
         <div><span class="ch-label">구독자</span><b class="fig">${Number(last("newsletter", "subscribers")?.value || 0).toLocaleString("ko-KR")}</b></div>
       </div>
       ${lineChart({ labels: nlO.map((r) => monthLabel(r.month)), series: [{ values: nlO.map((r) => +r.value), color: color("newsletter") }, { values: nlC.map((r) => +r.value), color: "var(--signal)", axis: "r", dash: true }], lmax: 20, rmax: 2, lunit: "%", runit: "%" })}
-      <div class="legend"><span><i style="background:${color("newsletter")}"></i>오픈율</span><span><i style="background:var(--signal)"></i>클릭률(오른쪽 축)</span><span>11월은 26일까지 집계</span></div>
+      <div class="legend"><span><i style="background:${color("newsletter")}"></i>오픈율</span><span><i style="background:var(--signal)"></i>클릭률(오른쪽 축)</span><span>출처 스티비 통계 CSV, 11월은 26일까지 발송 1회분</span></div>
     </div>
 
     <div class="tile b-blog" style="--tc:${color("blog")}">
       <div class="tile-h"><span class="ch-name"><i></i>네이버 블로그</span><span class="small muted">월 조회수</span></div>
       <span class="ch-big">${fmt(last("blog", "views")?.value)}</span>
       <span class="ch-foot">${deltaTag(delta("blog", "views"))}<span class="muted">검색 유입 ${fmt(last("blog", "search_share")?.value, "%")}</span></span>
+      <span class="src-line">출처 블로그 관리자 통계, ${monthLabel(last("blog", "views")?.month || "2026-11-01")}</span>
       ${barChart({ labels: blog.map((r) => monthLabel(r.month)), values: blog.map((r) => +r.value), colorV: color("blog"), max: 1500 })}
       <span class="small muted">1월 비정상 급증(15,849회)은 뺐습니다</span>
     </div>
