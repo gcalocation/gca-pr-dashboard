@@ -36,3 +36,8 @@ python -m http.server 5173 --bind 127.0.0.1 --directory dashboard
 - 스티비 `기간별 통계` CSV는 자동으로 읽습니다. 다른 파일은 날짜 열과 지표 열을 골라 월별로 합칩니다(비율은 평균, 구독자·친구·팔로워는 그달 마지막 값, 나머지는 합계).
 - 같은 달·같은 지표는 덮어쓰고, 모든 업로드는 `data_uploads` 테이블과 변경 이력에 남습니다.
 - 스티비 API: 이메일 통계(`GET /v2/emails/stats`, `GET /v2/emails`)는 프로·엔터프라이즈 요금제만 가능하고, 스탠다드는 구독자 수(`GET /v2/lists/{id}/subscribers/count`)만 가능합니다. 인증 헤더는 `AccessToken`이며 키는 워크스페이스 전체 권한이라 Edge Function에만 보관합니다.
+
+## 스티비 자동 연결
+- Edge Function `stibee-sync`: 올해 발송한 이메일 목록 → 이메일별 통계(10개씩) → 수신거부 로그 수 → 월별 집계 후 `channel_monthly`, 이메일별 성과는 `contents`(external_id `stibee:{id}`)에 저장. 현재 구독자 수도 저장.
+- 실행: pg_cron `stibee-daily` 매일 18:00 UTC(새벽 3시 KST), 또는 데이터 업로드 화면의 `지금 가져오기`(뉴스레터 담당 운영자·관리자).
+- API 키: 관리자가 데이터 업로드 화면에서 등록. `private.app_secrets`에만 저장되고 다시 읽을 수 없음.

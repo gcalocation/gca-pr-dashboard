@@ -96,6 +96,7 @@ views.uploads = async () => {
   if (!editable.length) return `<h1>데이터 업로드</h1><div class="card locked"><h3>업로드 권한이 없습니다</h3><p>채널 운영자나 관리자만 올릴 수 있습니다. 관리자에게 역할 변경을 요청하세요.</p></div>`;
   if (!editable.some((c) => c.key === up.ch)) up.ch = editable[0].key;
   const { data: logs } = await sb.from("data_uploads").select("*").order("uploaded_at", { ascending: false }).limit(20);
+  const st = (await sb.rpc("stibee_status")).data;
   const chOpts = (sel) => editable.map((c) => `<option value="${c.key}" ${c.key === sel ? "selected" : ""}>${esc(c.name)}</option>`).join("");
   const mOpts = (ch, sel) => `<option value="">가져오지 않음</option>` + UP_METRICS[ch].map((m) => `<option value="${m}" ${m === sel ? "selected" : ""}>${esc(METRIC_LABEL[m] || m)}</option>`).join("");
 
@@ -146,10 +147,16 @@ views.uploads = async () => {
     </div>
     ${mapping}${preview}
     <div class="card"><h3>업로드 이력</h3>${(logs || []).length ? `<div class="tbl"><table><thead><tr><th>시각</th><th>채널</th><th>방법</th><th>파일</th><th class="r">건수</th><th>기간</th><th>올린 사람</th></tr></thead><tbody>
-      ${logs.map((l) => `<tr><td class="num">${fmtDT(l.uploaded_at)}</td><td><span class="dot" style="background:${color(l.channel_key)}"></span> ${esc(chName(l.channel_key))}</td><td>${l.method === "file" ? "파일" : "직접 입력"}</td><td>${esc(l.filename || "")}${l.preset ? `<br><span class="muted small">${esc(l.preset)}</span>` : ""}</td><td class="r num">${l.row_count}</td><td class="num">${esc(l.months || "")}</td><td>${esc(nameOf(l.uploaded_by))}</td></tr>`).join("")}
+      ${logs.map((l) => `<tr><td class="num">${fmtDT(l.uploaded_at)}</td><td><span class="dot" style="background:${color(l.channel_key)}"></span> ${esc(chName(l.channel_key))}</td><td>${{ file: "파일", manual: "직접 입력", api: "자동 연결" }[l.method]}</td><td>${esc(l.filename || "")}${l.preset ? `<br><span class="muted small">${esc(l.preset)}</span>` : ""}</td><td class="r num">${l.row_count}</td><td class="num">${esc(l.months || "")}</td><td>${l.uploaded_by ? esc(nameOf(l.uploaded_by)) : "예약 실행"}</td></tr>`).join("")}
     </tbody></table></div>` : `<p class="muted">아직 올린 기록이 없습니다.</p>`}</div>
-    <div class="card"><h3>뉴스레터 자동 연결 (스티비 API)</h3>
-      <p style="margin:0">스티비 API로 이메일별 발송·오픈·클릭 수를 자동으로 받을 수 있습니다. 다만 이메일 통계 API는 <b>프로·엔터프라이즈 요금제</b>에서만 열리고, 스탠다드는 구독자 수만 받을 수 있습니다. API 키는 워크스페이스 전체 권한이라 브라우저에 두지 않고 서버(Supabase Edge Function)에 보관해 매일 가져오는 방식으로 연결합니다. 요금제를 확인하기 전까지는 기간별 통계 CSV를 올려 주세요.</p>
+    <div class="card" id="stibeeCard"><div class="row between"><h3>뉴스레터 자동 연결 (스티비 API)</h3>${st ? `<span class="pill ${st.has_key ? "s-approved" : "s-draft"}">${st.has_key ? "키 등록됨" : "키 미등록"}</span>` : ""}</div>
+      <p style="margin:0">매일 새벽 3시에 스티비에서 이메일별 발송·오픈·클릭·수신거부와 현재 구독자 수를 가져와 월별 지표로 저장합니다. 이메일별 성과는 콘텐츠 성과 화면에 들어갑니다.</p>
+      ${st ? `<p class="muted small" style="margin:0">${st.has_key ? `키 등록 ${fmtDT(st.key_updated_at)}` : "아직 키가 없습니다"} · 마지막 가져오기 ${st.last_sync ? fmtDT(st.last_sync) : "없음"}</p>` : ""}
+      ${role() === "admin" ? `<details${st && !st.has_key ? " open" : ""}><summary>API 키 ${st?.has_key ? "바꾸기" : "등록하기"}</summary>
+        <ol class="small" style="margin:8px 0;padding-left:18px"><li>스티비 → 워크스페이스 설정 → API 키 → 새로 만들기</li><li>만든 키를 아래에 붙여넣고 저장합니다. 2025년 1월 21일 이전에 만든 키는 쓸 수 없습니다.</li></ol>
+        <div class="row"><input id="stKey" type="password" autocomplete="off" placeholder="스티비 API 키" style="flex:1;min-width:220px"><button class="primary" onclick="stSaveKey()">키 저장</button></div>
+        <p class="muted small" style="margin:6px 0 0">저장한 키는 서버에만 보관되고 화면이나 다른 운영자에게 다시 보이지 않습니다.</p></details>` : `<p class="muted small" style="margin:0">API 키 등록은 관리자만 할 수 있습니다.</p>`}
+      ${canEdit("newsletter") ? `<div class="row"><button onclick="stSync(this)" ${st?.has_key ? "" : "disabled"}>지금 가져오기</button><span id="stMsg" class="muted small"></span></div>` : ""}
     </div>`;
 };
 
@@ -190,3 +197,20 @@ window.upManual = async () => {
 };
 window.up = up;
 window.UP_METRICS = UP_METRICS;
+
+window.stSaveKey = async () => {
+  const k = $("#stKey").value.trim();
+  if (k.length < 10) return toast("스티비 API 키를 붙여넣으세요");
+  const { error } = await sb.rpc("set_stibee_key", { p_key: k });
+  if (error) return toast(`키를 저장하지 못했습니다: ${error.message}`);
+  toast("API 키를 저장했습니다. 지금 가져오기로 연결을 확인하세요"); render();
+};
+window.stSync = async (btn) => {
+  btn.disabled = true; $("#stMsg").textContent = "스티비에서 가져오는 중입니다. 1분 정도 걸릴 수 있습니다";
+  const { data, error } = await sb.functions.invoke("stibee-sync", { body: {} });
+  let msg = data?.error;
+  if (error) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
+  btn.disabled = false;
+  if (msg) { $("#stMsg").textContent = msg; return toast(msg); }
+  toast(data.message || `이메일 ${data.emails}건, ${data.months}개월 지표를 가져왔습니다`); render();
+};
