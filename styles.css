@@ -57,11 +57,11 @@ h1{font-size:1.75rem} h2{font-size:1.15rem} h3{font-size:1rem;font-weight:700}
   grid-template-areas:
     "hero hero hero hero hero hero hero hero inbox inbox inbox inbox"
     "hero hero hero hero hero hero hero hero plan plan plan plan"
-    "home home home yt yt yt ig ig ig fb fb fb"
+    "yt yt yt yt ig ig ig ig fb fb fb fb"
     "news news news news news news blog blog blog alert alert alert"
     "news news news news news news blog blog blog dorm dorm dorm"
     "top top top top top top top cal cal cal cal cal"}
-.b-hero{grid-area:hero}.b-inbox{grid-area:inbox}.b-plan{grid-area:plan}.b-home{grid-area:home}
+.b-hero{grid-area:hero}.b-inbox{grid-area:inbox}.b-plan{grid-area:plan}
 .b-yt{grid-area:yt}.b-ig{grid-area:ig}.b-fb{grid-area:fb}
 .b-news{grid-area:news}.b-blog{grid-area:blog}.b-alert{grid-area:alert}.b-dorm{grid-area:dorm}.b-top{grid-area:top}.b-cal{grid-area:cal}
 
@@ -199,8 +199,7 @@ dialog label{display:flex;flex-direction:column;gap:5px;font-size:.82rem;color:v
   .bento{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-areas:
     "hero hero hero hero hero hero"
     "inbox inbox inbox plan plan plan"
-    "home home home yt yt yt"
-    "ig ig ig fb fb fb"
+    "yt yt ig ig fb fb"
     "news news news news news news"
     "blog blog blog alert alert alert"
     "blog blog blog dorm dorm dorm"
@@ -217,7 +216,7 @@ dialog label{display:flex;flex-direction:column;gap:5px;font-size:.82rem;color:v
   .signal-key{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:560px){
-  .bento{grid-template-columns:1fr;grid-template-areas:"hero" "inbox" "plan" "home" "yt" "ig" "fb" "news" "blog" "alert" "dorm" "top" "cal"}
+  .bento{grid-template-columns:1fr;grid-template-areas:"hero" "inbox" "plan" "yt" "ig" "fb" "news" "blog" "alert" "dorm" "top" "cal"}
   .hero{padding:24px}
 }
 @media (prefers-reduced-motion: reduce){a.tile{transition:none}}

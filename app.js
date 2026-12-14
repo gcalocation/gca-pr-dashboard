@@ -21,7 +21,7 @@ const METRIC_LABEL = {
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const color = (ch) => `var(--c-${ch})`;
-const chName = (k) => state.channels.find((c) => c.key === k)?.name || k;
+const chName = (k) => (state.allChannels || state.channels).find((c) => c.key === k)?.name || k;
 const nameOf = (id) => state.profiles.find((p) => p.id === id)?.display_name || (id ? "운영자" : "—");
 function fmt(n, unit = "") {
   if (n === null || n === undefined || n === "") return "—";
@@ -95,7 +95,8 @@ function barChart({ labels, values, colorV, max, unit = "", hiLast = true }) {
 async function loadChannels() {
   const { data, error } = await sb.from("channels").select("*").order("sort");
   if (error) throw error;
-  state.channels = data;
+  state.allChannels = data; // 상단 바로가기·채널 바로가기용 (홈페이지 포함)
+  state.channels = data.filter((c) => c.key !== "homepage"); // 대시보드 지표·운영 화면용
 }
 async function loadProfile() {
   state.profile = null; state.profiles = [];
@@ -113,7 +114,7 @@ const series = (rows, ch, metric) => rows.filter((r) => r.channel_key === ch && 
 
 /* ---------- chrome ---------- */
 function renderTop() {
-  $("#shortcuts").innerHTML = state.channels.map((c) => `
+  $("#shortcuts").innerHTML = (state.allChannels || state.channels).map((c) => `
     <span class="sc ${c.status}">
       <a href="${esc(c.public_url)}" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:6px;color:inherit;text-decoration:none" title="${esc(c.name)} 공개 페이지">
         <i style="background:${color(c.key)}">${CH_SHORT[c.key]}</i>${esc(c.name)}</a>
@@ -238,13 +239,12 @@ views.overview = async () => {
       ${spark(S(ch, m).filter((r) => !r.is_sample && !(ch === "blog" && r.month < "2026-02-01")).map((r) => +r.value), color(ch))}
     </a>`;
   };
-  const home = state.channels.find((c) => c.key === "homepage");
   const nlO = S("newsletter", "open_rate"), nlC = S("newsletter", "click_rate");
   const blog = S("blog", "views").filter((r) => r.month >= "2026-02-01");
   const dorm = state.channels.filter((c) => c.status === "dormant");
 
   return `
-  <header class="page-h"><h1>통합 개요</h1><p class="muted">2026년 11월 기준, 운영 채널 6개와 휴면 채널 ${dorm.length}개</p></header>
+  <header class="page-h"><h1>통합 개요</h1><p class="muted">2026년 11월 기준, 운영 채널 ${state.channels.length - dorm.length}개와 휴면 채널 ${dorm.length}개</p></header>
   <section class="bento">
     <div class="tile hero b-hero">
       <p class="hero-line hero-line-long">11월 인스타·페북·블로그에서 <b class="fig">${fmt(total)}</b>번 보였고,<br>그중 <b class="fig">${paidPct.toFixed(0)}%</b>는 광고·비팔로워였습니다.</p>
@@ -269,13 +269,6 @@ views.overview = async () => {
       <span class="ticks">${pm.map((p) => `<i class="${p.status === "approved" ? "on" : ""}"></i>`).join("")}</span>
     </a>
 
-    <div class="tile ch-tile pending b-home" style="--tc:${color("homepage")}">
-      <span class="ch-name"><i></i>홈페이지</span>
-      <span class="ch-label">모든 채널이 도착하는 허브</span>
-      <span class="ch-big muted">연결 전</span>
-      <span class="small muted">GA4를 연결하면 채널별 유입과 지원 페이지 이동이 여기에 나옵니다.</span>
-      ${home ? `<a class="small" href="${esc(home.public_url)}" target="_blank" rel="noopener">gcon.or.kr 열기</a>` : ""}
-    </div>
     ${chTile("youtube", "views", "게시월 기준 조회수", "subscribers", "구독자", "b-yt")}
     ${chTile("instagram", "views", "조회수", "follows_net", "순팔로우", "b-ig")}
     ${chTile("facebook", "views", "조회수", "interactions", "상호작용", "b-fb")}
@@ -498,11 +491,11 @@ views.inbox = async () => {
   const { data } = await q;
   return `<div class="row between"><h1>소통함</h1>
     <select onchange="views.inbox.f.st=this.value;render()">${["", "미응답", "처리중", "응답완료"].map((s) => `<option value="${s}" ${f.st === s ? "selected" : ""}>${s || "전체"}</option>`).join("")}</select></div>
-    <p class="muted">유튜브·인스타·페북 댓글과 DM을 한곳에 모읍니다. 답글은 각 플랫폼에서 쓰고, 여기서는 담당자와 처리 상태를 관리합니다. 목표: 48시간 내 응답. 작성자 정보는 저장하지 않습니다.</p>
-    <div class="tbl"><table><thead><tr><th>채널</th><th>종류</th><th>콘텐츠</th><th>내용</th><th>받은 시각</th><th>상태</th><th>담당</th><th></th></tr></thead><tbody>
+    <p class="muted">유튜브·인스타·페북·블로그 댓글과 DM을 한곳에 모읍니다. 답글은 각 플랫폼에서 쓰고, 여기서는 담당자와 처리 상태를 관리합니다. 문의는 48시간 안에 답하는 것이 목표입니다. 작성자 정보는 저장하지 않습니다. 지금은 관리자 화면에서 수집한 실제 댓글이며, API를 연결하면 자동으로 들어옵니다.</p>
+    <div class="tbl"><table><thead><tr><th>채널</th><th>구분</th><th>콘텐츠</th><th>내용</th><th>받은 시각</th><th>상태</th><th>담당</th><th></th></tr></thead><tbody>
     ${(data || []).map((i) => { const ok = canEdit(i.channel_key) || i.assignee === me(); const late = i.status !== "응답완료" && Date.now() - new Date(i.received_at) > 48 * 36e5;
       const c = state.channels.find((x) => x.key === i.channel_key);
-      return `<tr><td><span class="dot" style="background:${color(i.channel_key)}"></span> ${esc(chName(i.channel_key))}</td><td>${esc(i.kind)}</td><td>${esc(i.content_title || "—")}</td>
+      return `<tr><td><span class="dot" style="background:${color(i.channel_key)}"></span> ${esc(chName(i.channel_key))}</td><td>${esc(i.kind)}<br><span class="pill ${i.category === "문의" ? "s-미응답" : ""}">${esc(i.category || "의견")}</span></td><td>${esc(i.content_title || "—")}</td>
       <td>${esc(i.body)}${i.is_sample ? ' <span class="pill sample">예시</span>' : ""}</td>
       <td class="num">${ago(i.received_at)}${late ? ' <span class="pill s-미응답">48h 초과</span>' : ""}</td>
       <td>${ok ? `<select onchange="setInbox(${i.id},{status:this.value})">${["미응답", "처리중", "응답완료"].map((s) => `<option ${s === i.status ? "selected" : ""}>${s}</option>`).join("")}</select>` : `<span class="pill s-${i.status}">${i.status}</span>`}</td>
@@ -521,7 +514,7 @@ views.links = async () => `
   <h1>채널 바로가기</h1>
   <p class="muted">비밀번호는 저장하지 않습니다. 관리자 페이지는 각자 플랫폼에 초대된 본인 계정으로 로그인합니다. 관리자 링크는 해당 채널 담당 운영자와 관리자에게만 보입니다.</p>
   <div class="tbl"><table><thead><tr><th>채널</th><th>상태</th><th>역할</th><th>공개 페이지</th><th>관리자 페이지</th><th>수집 방식</th><th>접근 계정</th></tr></thead><tbody>
-  ${state.channels.map((c) => `<tr><td><span class="dot" style="background:${color(c.key)}"></span> <b>${esc(c.name)}</b></td><td><span class="pill">${c.status === "active" ? "운영 중" : "휴면"}</span></td><td>${esc(c.role_desc)}</td>
+  ${(state.allChannels || state.channels).map((c) => `<tr><td><span class="dot" style="background:${color(c.key)}"></span> <b>${esc(c.name)}</b></td><td><span class="pill">${c.key === "homepage" ? "링크만" : c.status === "active" ? "운영 중" : "휴면"}</span></td><td>${esc(c.role_desc)}</td>
     <td><a href="${esc(c.public_url)}" target="_blank" rel="noopener">열기</a>${c.public_url2 ? `<br><a href="${esc(c.public_url2)}" target="_blank" rel="noopener">${esc(c.public_label2)}</a>` : ""}</td>
     <td>${canSeeAdminLinks(c.key) ? `<a href="${esc(c.admin_url)}" target="_blank" rel="noopener">관리자</a>` : `<span class="muted">권한 필요</span>`}</td><td>${esc(c.collect_method)}</td><td>${esc(c.admin_note)}</td></tr>`).join("")}
   </tbody></table></div>`;
@@ -574,8 +567,8 @@ async function render() {
     $("#view").innerHTML = `<section class="landing">
       <div class="tile hero">
         <p class="hero-line">경기콘텐츠진흥원의 모든 홍보채널을 한 화면에서 봅니다.</p>
-        <div class="signal" aria-hidden="true">${["homepage", "newsletter", "youtube", "instagram", "facebook", "blog"].map((c, i) => `<span class="seg" style="--w:${[10, 14, 26, 20, 18, 12][i]}%;--tc:${color(c)}"></span>`).join("")}</div>
-        <p class="hero-note">홈페이지, 뉴스레터, 유튜브, 인스타그램, 페이스북, 블로그의 성과와 홍보계획, 콘텐츠 캘린더, 소통함을 함께 관리합니다.</p>
+        <div class="signal" aria-hidden="true">${["newsletter", "youtube", "instagram", "facebook", "blog"].map((c, i) => `<span class="seg" style="--w:${[18, 28, 22, 20, 12][i]}%;--tc:${color(c)}"></span>`).join("")}</div>
+        <p class="hero-note">뉴스레터, 유튜브, 인스타그램, 페이스북, 블로그의 성과와 홍보계획, 콘텐츠 캘린더, 소통함을 함께 관리합니다.</p>
         <div><button class="primary" style="background:#fff;color:var(--main);border-color:#fff" onclick="openLogin()">운영자 로그인</button></div>
       </div>
       <div class="tile landing-side"><h3>처음 쓰시나요?</h3>
@@ -615,7 +608,7 @@ function setupPresence() {
   const { data } = await sb.auth.getSession();
   state.session = data.session;
   const loadAll = async () => {
-    state.channels = [];
+    state.channels = []; state.allChannels = [];
     if (!state.session) return true;
     try { await loadChannels(); await loadProfile(); return true; }
     catch (e) { $("#view").innerHTML = `<div class="card"><h3>서버에 연결하지 못했습니다</h3><p class="muted">${esc(e.message)}</p></div>`; return false; }
