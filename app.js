@@ -1,4 +1,4 @@
-/* GCA 홍보채널 통합 대시보드 (시제품) */
+/* GCA 홍보채널 통합 대시보드 */
 const IS_RECOVERY = /type=recovery/.test(location.hash);
 const { createClient } = window.supabase;
 const sb = createClient(window.GCA_CONFIG.SUPABASE_URL, window.GCA_CONFIG.SUPABASE_KEY);
@@ -378,7 +378,7 @@ views.plans = async () => {
   return `<div class="row between"><h1>홍보계획 제안</h1>
     <div class="row"><select onchange="state.planMonth=this.value;render()">${months.map((x) => `<option value="${x}" ${x === m ? "selected" : ""}>${x.slice(0, 4)}년 ${monthLabel(x)}</option>`).join("")}</select>
     ${canEditAny() ? `<button class="primary" onclick="editPlan(null,'${m}')">제안 추가</button>` : ""}</div></div>
-    <div class="card" style="background:var(--accent-soft);border-color:transparent"><div><b>초안은 데이터에서 만들고, 승인은 운영자가 합니다.</b> 최근 3개월 채널 성과와 사업 일정을 바탕으로 매월 말 다음 달 초안을 만듭니다. 시제품에는 11월 분석 결과로 만든 2027년 1월 초안이 들어 있습니다. 승인한 제안만 캘린더로 보낼 수 있습니다.</div></div>
+    <div class="card" style="background:var(--accent-soft);border-color:transparent"><div><b>초안은 데이터에서 만들고, 승인은 운영자가 합니다.</b> 최근 3개월 채널 성과와 사업 일정을 바탕으로 매월 말 다음 달 초안을 만듭니다. 지금은 11월 분석 결과로 만든 2027년 1월 초안이 들어 있습니다. 승인한 제안만 캘린더로 보낼 수 있습니다.</div></div>
     <div class="grid g2">${list.map((p) => {
       const ed = Object.values(state.editing).filter((e) => e.plan_id === p.id && e.uid !== me()).map((e) => e.name);
       return `<div class="card plan" style="border-left-color:${color(p.channel_key)}">
