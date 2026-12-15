@@ -186,7 +186,9 @@ views.overview = async () => {
   const S = (ch, m) => series(rows, ch, m);
   const last = (ch, m) => S(ch, m).at(-1);
   const prev = (ch, m) => S(ch, m).at(-2);
-  const delta = (ch, m) => { const l = last(ch, m), p = prev(ch, m); return l && p && !l.is_sample && !p.is_sample && Number(p.value) ? ((l.value - p.value) / Math.abs(p.value)) * 100 : null; };
+  const curMonth = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 7) + "-01"; // 집계 중인 이번 달(KST)
+  const partial = (r) => r && r.month === curMonth && !["subscribers", "friends", "followers"].includes(r.metric); // 누적값은 집계 중이어도 비교 가능
+  const delta = (ch, m) => { const l = last(ch, m), p = prev(ch, m); return l && p && !partial(l) && !l.is_sample && !p.is_sample && Number(p.value) ? ((l.value - p.value) / Math.abs(p.value)) * 100 : null; };
   const deltaTag = (d) => d === null ? "" : `<span class="delta ${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : "−"}${Math.abs(d) > 999 ? "999" : Math.abs(d).toFixed(1)}%</span>`;
   const spark = (vals, col) => {
     if (vals.length < 2) return "";
@@ -199,7 +201,10 @@ views.overview = async () => {
   };
 
   const vCh = ["instagram", "facebook", "blog"]; // 같은 기준(월 조회수)인 채널만 합산. 유튜브는 게시월 기준이라 제외
-  const nov = vCh.map((c) => ({ c, v: Number(last(c, "views")?.value || 0), p: Number(last(c, "paid_share")?.value || 0) }));
+  // 세 채널 모두 값이 있는 가장 최근 완결 월로 맞춰 합산
+  const heroMonth = vCh.map((c) => S(c, "views").filter((r) => !r.is_sample && !partial(r)).at(-1)?.month || "").sort()[0];
+  const at = (c, m) => S(c, m).find((r) => r.month === heroMonth);
+  const nov = vCh.map((c) => ({ c, v: Number(at(c, "views")?.value || 0), p: Number(at(c, "paid_share")?.value || 0) }));
   const total = nov.reduce((s, x) => s + x.v, 0);
   const paidPct = total ? (nov.reduce((s, x) => s + (x.v * x.p) / 100, 0) / total) * 100 : 0;
 
@@ -235,7 +240,7 @@ views.overview = async () => {
       <span class="ch-label">${esc(label)}</span>
       <span class="ch-big">${l ? fmt(l.value) : "—"}</span>
       <span class="ch-foot">${deltaTag(delta(ch, m))}<span class="muted">${esc(subL)} ${s ? fmt(s.value) : "—"}</span></span>
-      <span class="src-line">${l ? `출처 ${esc(l.source || "")}, ${monthLabel(l.month)}` : ""}${delta(ch, m) === null && l ? " · 전월 실측 없어 증감 미표시" : ""}</span>
+      <span class="src-line">${l ? `출처 ${esc(l.source || "")}, ${monthLabel(l.month)}` : ""}${partial(l) ? " · 이번 달 집계 중이라 증감 미표시" : delta(ch, m) === null && l ? " · 전월 실측 없어 증감 미표시" : ""}</span>
       ${spark(S(ch, m).filter((r) => !r.is_sample && !(ch === "blog" && r.month < "2026-02-01")).map((r) => +r.value), color(ch))}
     </a>`;
   };
@@ -247,14 +252,14 @@ views.overview = async () => {
   <header class="page-h"><h1>통합 개요</h1><p class="muted">채널마다 최신 수집월이 다릅니다(타일 아래 출처 참고). 운영 채널 ${state.channels.length - dorm.length}개와 휴면 채널 ${dorm.length}개</p></header>
   <section class="bento">
     <div class="tile hero b-hero">
-      <p class="hero-line hero-line-long">11월 인스타·페북·블로그에서 <b class="fig">${fmt(total)}</b>번 보였고,<br>그중 <b class="fig">${paidPct.toFixed(0)}%</b>는 광고·비팔로워였습니다.</p>
+      <p class="hero-line hero-line-long">${heroMonth ? monthLabel(heroMonth) : ""} 인스타·페북·블로그에서 <b class="fig">${fmt(total)}</b>번 보였고,<br>그중 <b class="fig">${paidPct.toFixed(0)}%</b>는 광고·비팔로워였습니다.</p>
       <div class="signal" role="img" aria-label="채널별 조회 비중과 광고 비중">
         ${nov.map((x) => `<span class="seg" style="--w:${Math.max((x.v / total) * 100, 0.8)}%;--tc:${color(x.c)}"><span class="paid" style="width:${x.p}%"></span></span>`).join("")}
       </div>
       <ul class="signal-key" style="grid-template-columns:repeat(${nov.length},minmax(0,1fr))">
         ${nov.map((x) => `<li style="--tc:${color(x.c)}"><i></i><span>${esc(chName(x.c))}</span><b class="fig">${fmt(x.v)}</b><small>${x.p ? `비팔로워 ${Math.round(x.p)}%` : "비팔로워 비중 미집계"}</small></li>`).join("")}
       </ul>
-      <p class="hero-note"><span class="hatch-swatch"></span> 빗금은 광고·비팔로워 노출입니다. 출처는 Meta 비즈니스 스위트와 블로그 관리자 통계(11월)입니다. 유튜브는 조회수 집계 기준(게시월)이 달라 합산에서 뺐습니다.</p>
+      <p class="hero-note"><span class="hatch-swatch"></span> 빗금은 광고·비팔로워 노출입니다. 출처는 Meta 비즈니스 스위트와 블로그 관리자 통계(${heroMonth ? monthLabel(heroMonth) : ""})입니다. 유튜브는 조회수 집계 기준(게시월)이 달라 합산에서 뺐습니다.</p>
     </div>
 
     <a class="tile b-inbox ${inboxN ? "hot" : ""}" href="#inbox">
@@ -287,8 +292,8 @@ views.overview = async () => {
     <div class="tile b-blog" style="--tc:${color("blog")}">
       <div class="tile-h"><span class="ch-name"><i></i>네이버 블로그</span><span class="small muted">월 조회수</span></div>
       <span class="ch-big">${fmt(last("blog", "views")?.value)}</span>
-      <span class="ch-foot">${deltaTag(delta("blog", "views"))}<span class="muted">검색 유입 ${fmt(last("blog", "search_share")?.value, "%")}</span></span>
-      <span class="src-line">출처 블로그 관리자 통계, ${monthLabel(last("blog", "views")?.month || "2026-11-01")}</span>
+      <span class="ch-foot">${partial(last("blog", "views")) ? `<span class="muted small">${monthLabel(last("blog", "views").month)} 집계 중</span>` : deltaTag(delta("blog", "views"))}<span class="muted">검색 유입 ${fmt(last("blog", "search_share")?.value, "%")}</span></span>
+      <span class="src-line">출처 ${esc(last("blog", "views")?.source || "블로그 관리자 통계")}${partial(last("blog", "views")) ? " · 이번 달 집계 중" : ""}</span>
       ${barChart({ labels: blog.map((r) => monthLabel(r.month)), values: blog.map((r) => +r.value), colorV: color("blog"), max: 1500 })}
       <span class="small muted">1월 비정상 급증(15,849회)은 뺐습니다</span>
     </div>
