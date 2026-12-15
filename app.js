@@ -14,7 +14,7 @@ const CH_SHORT = { homepage: "H", newsletter: "N", youtube: "Y", instagram: "I",
 const METRIC_LABEL = {
   open_rate: "오픈율(%)", click_rate: "클릭률(%)", subscribers: "구독자", sends: "발송 성공",
   views: "조회수", visitors: "순방문자", search_share: "검색 유입(%)", revisit_rate: "재방문율(%)",
-  follows_net: "순팔로우", interactions: "상호작용", paid_share: "광고·비팔로워 비중(%)",
+  follows_net: "순팔로우", interactions: "상호작용", paid_share: "광고·비팔로워 비중(%)", subs_net: "구독자 순증", channel_views: "채널 조회수", watch_hours: "시청 시간(시간)",
 };
 
 /* ---------- helpers ---------- */
@@ -234,8 +234,8 @@ views.overview = async () => {
       <span class="ch-name"><i></i>${esc(chName(ch))}${l?.is_sample ? '<span class="pill sample">예시</span>' : ""}</span>
       <span class="ch-label">${esc(label)}</span>
       <span class="ch-big">${l ? fmt(l.value) : "—"}</span>
-      <span class="ch-foot">${ch === "youtube" ? `<span class="muted small">게시월 합산이라 증감 미표시</span>` : deltaTag(delta(ch, m))}<span class="muted">${esc(subL)} ${s ? fmt(s.value) : "—"}</span></span>
-      <span class="src-line">${l ? `출처 ${esc(l.source || "")}, ${monthLabel(l.month)}` : ""}${delta(ch, m) === null && ch !== "youtube" && l ? " · 전월 실측 없어 증감 미표시" : ""}</span>
+      <span class="ch-foot">${deltaTag(delta(ch, m))}<span class="muted">${esc(subL)} ${s ? fmt(s.value) : "—"}</span></span>
+      <span class="src-line">${l ? `출처 ${esc(l.source || "")}, ${monthLabel(l.month)}` : ""}${delta(ch, m) === null && l ? " · 전월 실측 없어 증감 미표시" : ""}</span>
       ${spark(S(ch, m).filter((r) => !r.is_sample && !(ch === "blog" && r.month < "2026-02-01")).map((r) => +r.value), color(ch))}
     </a>`;
   };
@@ -244,7 +244,7 @@ views.overview = async () => {
   const dorm = state.channels.filter((c) => c.status === "dormant");
 
   return `
-  <header class="page-h"><h1>통합 개요</h1><p class="muted">2026년 11월 기준, 운영 채널 ${state.channels.length - dorm.length}개와 휴면 채널 ${dorm.length}개</p></header>
+  <header class="page-h"><h1>통합 개요</h1><p class="muted">채널마다 최신 수집월이 다릅니다(타일 아래 출처 참고). 운영 채널 ${state.channels.length - dorm.length}개와 휴면 채널 ${dorm.length}개</p></header>
   <section class="bento">
     <div class="tile hero b-hero">
       <p class="hero-line hero-line-long">11월 인스타·페북·블로그에서 <b class="fig">${fmt(total)}</b>번 보였고,<br>그중 <b class="fig">${paidPct.toFixed(0)}%</b>는 광고·비팔로워였습니다.</p>
@@ -269,7 +269,7 @@ views.overview = async () => {
       <span class="ticks">${pm.map((p) => `<i class="${p.status === "approved" ? "on" : ""}"></i>`).join("")}</span>
     </a>
 
-    ${chTile("youtube", "views", "게시월 기준 조회수", "subscribers", "구독자", "b-yt")}
+    ${chTile("youtube", "subscribers", "구독자 수", "subs_net", "이번 달 순증", "b-yt")}
     ${chTile("instagram", "views", "조회수", "follows_net", "순팔로우", "b-ig")}
     ${chTile("facebook", "views", "조회수", "interactions", "상호작용", "b-fb")}
 
